@@ -81,8 +81,6 @@ struct nl_cache *libnet_alloc_cache(struct nl_sock *socket, const char *name,
                 return NULL;
         }
 
-        nl_cache_mngt_provide(cache);
-
         return cache;
 }
 
@@ -100,8 +98,6 @@ struct nl_cache *libnet_alloc_cache_flags(struct nl_sock *socket,
                         name, nl_geterror(err));
                 return NULL;
         }
-
-        nl_cache_mngt_provide(cache);
 
         return cache;
 }
@@ -133,8 +129,6 @@ struct nl_cache *libnet_link_alloc_cache_family_flags(struct nl_sock *socket,
                 fprintf(stderr, "Failed to allocate link cache");
                 return NULL;
         }
-
-        nl_cache_mngt_provide(cache);
 
         return cache;
 }
@@ -326,8 +320,6 @@ struct nl_cache *libnet_route_alloc_cache(struct nl_sock *socket, int flags)
                 fprintf(stderr, "Failed to allocate route cache");
                 return NULL;
         }
-
-        nl_cache_mngt_provide(cache);
 
         return cache;
 }
@@ -535,8 +527,6 @@ struct nl_cache *libnet_rule_alloc_cache(struct nl_sock *socket)
                 fprintf(stderr, "Failed to allocate routing rule cache");
                 return NULL;
         }
-
-        nl_cache_mngt_provide(cache);
 
         return cache;
 }

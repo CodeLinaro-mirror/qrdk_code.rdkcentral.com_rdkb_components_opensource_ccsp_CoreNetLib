@@ -134,7 +134,7 @@ libnet_status vlan_create(const char *if_name, int vid)
 
         if (rtnl_link_vlan_set_id(link, vid) < 0) {
                 CNL_LOG_ERROR("Unable to set vlan id\n");
-                goto FREE_CACHE;
+                goto FREE_VLAN;
         }
 
         if (rtnl_link_add(sk, link, NLM_F_CREATE | NLM_F_EXCL ) < 0) {
@@ -1230,7 +1230,8 @@ libnet_status rule_add(char *args)
         struct rtnl_rule *rule;
         libnet_status err = CNL_STATUS_FAILURE;
         int family = AF_UNSPEC;
-        struct nl_addr *src, *dst;
+        struct nl_addr *src = NULL;
+        struct nl_addr *dst = NULL;
 
         sock = libnet_alloc_socket();
         if (sock == NULL) {
@@ -1363,7 +1364,8 @@ libnet_status rule_add(char *args)
 
 FREE_RULE:
         rtnl_rule_put(rule);
-
+        nl_addr_put(src);
+        nl_addr_put(dst);
 FREE_SOCKET:
         nl_socket_free(sock);
 
@@ -1396,6 +1398,8 @@ libnet_status rule_delete(char *args)
         static struct nl_sock *sock;
         struct nl_cache *rule_cache;
         struct rtnl_rule *rule;
+        struct nl_addr *src = NULL;
+        struct nl_addr *dst = NULL;
         libnet_status err = CNL_STATUS_FAILURE;
 
         sock = libnet_alloc_socket();
@@ -1423,22 +1427,20 @@ libnet_status rule_delete(char *args)
                 if(0 == strcmp(token, "from")) {
                         token = strtok(NULL, " ");
                         if (token != NULL) {
-                                struct nl_addr *a;
-                                if (libnet_addr_parse(token, family, &a) != 0) {
+                                if (libnet_addr_parse(token, family, &src) != 0) {
                                         CNL_LOG_ERROR("Unable to parse rule src addr\n");
                                         goto FREE_RULE;
                                 }
-                                rtnl_rule_set_src(rule, a);
+                                rtnl_rule_set_src(rule, src);
                         }
                 } else if (0 == strcmp(token, "to")) {
                         token = strtok(NULL, " ");
                         if (token != NULL) {
-                                struct nl_addr *b;
-                                if (libnet_addr_parse(token, family, &b) != 0) {
+                                if (libnet_addr_parse(token, family, &dst) != 0) {
                                         CNL_LOG_ERROR("Unable to parse rule dst addr\n");
                                         goto FREE_RULE;
                                 }
-                                if (rtnl_rule_set_dst(rule, b) < 0) {
+                                if (rtnl_rule_set_dst(rule, dst) < 0) {
                                         CNL_LOG_ERROR("Unable to set rule dst\n");
                                         goto FREE_RULE;
                                 }
@@ -1481,7 +1483,8 @@ libnet_status rule_delete(char *args)
 
 FREE_RULE:
         rtnl_rule_put(rule);
-
+        nl_addr_put(src);
+        nl_addr_put(dst);
 FREE_CACHE:
         nl_cache_free(rule_cache);
 
