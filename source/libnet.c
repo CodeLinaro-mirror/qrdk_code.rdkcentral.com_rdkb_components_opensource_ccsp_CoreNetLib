@@ -21,6 +21,7 @@
 #include <net/if_arp.h>
 #include <arpa/inet.h>
 #include <errno.h>
+#include <string.h>
 
 #include <netlink/route/neighbour.h>
 #include <netlink/route/addr.h>
@@ -2057,4 +2058,172 @@ FREE_SOCKET:
         nl_socket_free(sock);
 
         return err;
+}
+
+/**
+ * interface_status
+ * @if_name: interface name
+ * @status: pointer to an integer to store the status (1 for UP, 0 for DOWN)
+ *
+ * Get the current status of the network interface.
+ *
+ * This function checks if the specified network interface is UP or DOWN
+ * using the Netlink API. It sets the status to 1 if the interface is UP,
+ * and 0 if the interface is DOWN.
+ *
+ * Returns:
+ * CNL_STATUS_SUCCESS on success, or CNL_STATUS_FAILURE on error.
+ */
+libnet_status interface_status(char *if_name, int *status)
+{
+    struct nl_sock *sk;
+    struct rtnl_link *link;
+    struct nl_cache *cache;
+    libnet_status err = CNL_STATUS_FAILURE;
+
+    sk = libnet_alloc_socket();
+    if (sk == NULL) {
+        CNL_LOG_ERROR("Unable to allocate memory for socket\n");
+        return err;
+    }
+
+    if (libnet_connect(sk, NETLINK_ROUTE) < 0) {
+        CNL_LOG_ERROR("Unable to connect socket\n");
+        goto FREE_SOCKET;
+    }
+
+    if (rtnl_link_alloc_cache(sk, AF_UNSPEC, &cache) < 0) {
+        CNL_LOG_ERROR("Unable to allocate cache\n");
+        goto FREE_SOCKET;
+    }
+
+    if (!(link = rtnl_link_get_by_name(cache, if_name))) {
+        CNL_LOG_ERROR("Interface not found\n");
+        goto FREE_CACHE;
+    }
+
+    unsigned int flags = rtnl_link_get_flags(link);
+    *status = (flags & IFF_UP) ? 1 : 0;
+
+    err = CNL_STATUS_SUCCESS;
+
+    rtnl_link_put(link);
+FREE_CACHE:
+    nl_cache_free(cache);
+FREE_SOCKET:
+    nl_socket_free(sk);
+
+    return err;
+}
+
+int is_global_ipv6(struct rtnl_addr *addr) {
+    return rtnl_addr_get_scope(addr) == RT_SCOPE_UNIVERSE;
+}
+
+void store_global_ipv6_address(struct nl_object *obj, void *arg) {
+    struct callback_data *data = (struct callback_data *)arg;
+    if (data->found) {
+        return; // Stop further processing if a global address is already found
+    }
+
+    struct rtnl_addr *addr = (struct rtnl_addr *)obj;
+    struct nl_addr *local = rtnl_addr_get_local(addr);
+    if (local && nl_addr_get_family(local) == AF_INET6) {
+        char buf[INET6_ADDRSTRLEN] = {0};
+        inet_ntop(AF_INET6, nl_addr_get_binary_addr(local), buf, sizeof(buf));
+
+        if (is_global_ipv6(addr)) {
+            strncpy(data->ipv6_addr, buf, INET6_ADDRSTRLEN);
+            data->ipv6_addr[INET6_ADDRSTRLEN - 1] = '\0'; // Ensure null-termination
+            data->found = 1; // Set the flag to indicate a global address is found
+        }
+    }
+}
+
+/**
+ * get_ipv6_address
+ * @if_name: interface name
+ * @ipv6_addr: pointer to a buffer to store the IPv6 address
+ * @addr_len: length of the buffer
+ *
+ * Get the global IPv6 address of the network interface.
+ *
+ * This function retrieves the global IPv6 address of the specified network interface
+ * using the Netlink API. It stores the address in the provided buffer if a global
+ * IPv6 address is found.
+ *
+ * Returns:
+ * CNL_STATUS_SUCCESS on success, or CNL_STATUS_FAILURE on error or if no global IPv6 address is found.
+ */
+libnet_status get_ipv6_address(char *if_name, char *ipv6_addr, size_t addr_len) {
+    struct nl_sock *sk;
+    struct rtnl_link *link;
+    struct nl_cache *link_cache, *addr_cache;
+    libnet_status err = CNL_STATUS_FAILURE;
+
+    // Validate addr_len
+    if (addr_len < INET6_ADDRSTRLEN) {
+        CNL_LOG_ERROR("Buffer size is too small for an IPv6 address");
+        return err;
+    }
+
+    // Allocate memory if ipv6_addr is NULL
+    char *allocated_addr = NULL;
+    if (ipv6_addr == NULL) {
+        allocated_addr = (char *)malloc(INET6_ADDRSTRLEN);
+        if (allocated_addr == NULL) {
+            CNL_LOG_ERROR("Unable to allocate memory for IPv6 address");
+            return err;
+        }
+        ipv6_addr = allocated_addr;
+    }
+
+    sk = nl_socket_alloc();
+    if (sk == NULL) {
+        CNL_LOG_ERROR("Unable to allocate memory for socket");
+        goto FREE_ALLOCATED_ADDR;
+    }
+
+    if (nl_connect(sk, NETLINK_ROUTE) < 0) {
+        CNL_LOG_ERROR("Unable to connect socket");
+        goto FREE_SOCKET;
+    }
+
+    if (rtnl_link_alloc_cache(sk, AF_UNSPEC, &link_cache) < 0) {
+        CNL_LOG_ERROR("Unable to allocate link cache");
+        goto FREE_SOCKET;
+    }
+
+    link = rtnl_link_get_by_name(link_cache, if_name);
+    if (!link) {
+        CNL_LOG_ERROR("Interface not found");
+        goto FREE_LINK_CACHE;
+    }
+
+    if (rtnl_addr_alloc_cache(sk, &addr_cache) < 0) {
+        CNL_LOG_ERROR("Unable to allocate address cache");
+        goto FREE_LINK;
+    }
+
+    struct callback_data data = { .ipv6_addr = ipv6_addr, .found = 0 };
+    nl_cache_foreach(addr_cache, store_global_ipv6_address, &data);
+
+    if (data.found) {
+        err = CNL_STATUS_SUCCESS;
+    }
+
+    nl_cache_free(addr_cache);
+FREE_LINK:
+    rtnl_link_put(link);
+FREE_LINK_CACHE:
+    nl_cache_free(link_cache);
+FREE_SOCKET:
+    nl_socket_free(sk);
+FREE_ALLOCATED_ADDR:
+    if (err != CNL_STATUS_SUCCESS && allocated_addr) {
+        free(allocated_addr);
+        *ipv6_addr = NULL;
+    }
+
+    return err;
 }

@@ -100,6 +100,11 @@ typedef struct _cnl_iface_stats {
         // Add as required
 } cnl_iface_stats;
 
+struct callback_data {
+    char *ipv6_addr;
+    int found;
+};
+
 /**
  * file_write
  * @file_name: File name to write
@@ -452,3 +457,22 @@ libnet_status neighbour_delete(char *dev, char *ip);
  * Get bridge details
  */
 libnet_status neighbour_get_list(struct neighbour_info *arr);
+
+/**
+ * interface_status
+ * @if_name: interface name
+ * @status: pointer to an integer to store the status (1 for UP, 0 for DOWN)
+ *
+ * Get the current status of the network interface.
+ */
+libnet_status interface_status(char *if_name, int *status);
+
+/**
+ * get_ipv6_address
+ * @if_name: interface name
+ * @ipv6_addr: buffer to store the IPv6 address
+ * @addr_len: size of the buffer
+ *
+ * Get the IPv6 address of the network interface.
+ */
+libnet_status get_ipv6_address(char *if_name, char *ipv6_addr, size_t addr_len);
