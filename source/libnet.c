@@ -1724,7 +1724,7 @@ libnet_status interface_rename(char *if_name, char *new_name)
         }
 
         change = rtnl_link_alloc();
-        rtnl_link_set_name(link, new_name);
+        rtnl_link_set_name(change, new_name);
 
         if (rtnl_link_change(sk, link, change, 0) < 0) {
                 CNL_LOG_ERROR("Unable to change name\n");
