@@ -20,7 +20,7 @@
 
 #include <net/if.h>
 
-#define IP_ARG_SIZE 256
+#define IP_ARG_SIZE 512
 
 /*
  *        Neighbour Cache Entry States.
