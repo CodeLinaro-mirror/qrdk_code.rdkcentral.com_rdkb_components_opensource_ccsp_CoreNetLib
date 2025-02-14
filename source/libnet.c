@@ -1237,6 +1237,7 @@ libnet_status rule_add(char *args)
         sock = libnet_alloc_socket();
         if (sock == NULL) {
                 CNL_LOG_ERROR("Unable to allocate memory for socket\n");
+                free(str);
                 return err;
         }
 
