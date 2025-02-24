@@ -20,7 +20,7 @@
 
 #include <net/if.h>
 
-#define IP_ARG_SIZE 128
+#define IP_ARG_SIZE 256
 
 /*
  *        Neighbour Cache Entry States.
@@ -457,6 +457,14 @@ libnet_status neighbour_delete(char *dev, char *ip);
  * Get bridge details
  */
 libnet_status neighbour_get_list(struct neighbour_info *arr);
+
+/**
+ * @brief Free members of neighbour_info structure
+ *
+ * @param pointer to neighbour table structure 
+ * @return void This function does not return a value
+ */
+void neighbour_free_neigh(struct neighbour_info *neigh_info);
 
 /**
  * interface_status
