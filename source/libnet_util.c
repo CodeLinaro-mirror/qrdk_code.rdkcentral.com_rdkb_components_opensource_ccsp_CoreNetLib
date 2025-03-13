@@ -387,6 +387,53 @@ FREE_ADDR:
         return err;
 }
 
+int libnet_route_parse_metric(struct rtnl_route *route, char *subopts)
+{
+        /* strict equal order to RTAX_* */
+        static char *const tokens[] = {
+                "unspec",
+                "lock",
+                "mtu",
+                "window",
+                "rtt",
+                "rttvar",
+                "sstresh",
+                "cwnd",
+                "advmss",
+                "reordering",
+                "hoplimit",
+                "initcwnd",
+                "features",
+                NULL,
+        };
+        unsigned long ulval;
+        char *arg;
+        char *end_ptr;
+        int ret_val;
+
+        while (*subopts != '\0') {
+                ret_val = getsubopt(&subopts, tokens, &arg);
+                if (ret_val == -1)
+                        fprintf(stderr, "Unknown metric token \"%s\"", arg);
+
+                if (ret_val == 0)
+                        fprintf(stderr, "Invalid metric \"%s\"", tokens[ret_val]);
+
+                if (arg == NULL)
+                        fprintf(stderr, "Metric \"%s\", no value given", tokens[ret_val]);
+
+                ulval = strtoul(arg, &end_ptr, 0);
+                if (end_ptr == arg)
+                        fprintf(stderr, "Metric \"%s\", value not numeric", tokens[ret_val]);
+
+                if ((ret_val = rtnl_route_set_metric(route, ret_val, ulval)) < 0) {
+                        fprintf(stderr, "Unable to set metric: %s",arg);
+                        break;
+                }
+        }
+        return ret_val;
+}
+
 int libnet_route_parse_nexthop(struct rtnl_route *rt_route, char *subopts,
                                struct nl_cache *link_cache)
 {
@@ -500,6 +547,66 @@ int libnet_route_parse_table(struct rtnl_route *rt_route, char *args)
 
         rtnl_route_set_table(rt_route, table);
         return 0;
+}
+
+int libnet_route_parse_prio(struct rtnl_route *route, char *arg)
+{
+        unsigned long lval;
+        char *end_ptr;
+
+        lval = strtoul(arg, &end_ptr, 0);
+        if (end_ptr == arg) {
+                fprintf(stderr, "Invalid priority value, not numeric");
+                return -1;
+        }
+        rtnl_route_set_priority(route, lval);
+        return 0;
+}
+
+int libnet_route_parse_scope(struct rtnl_route *route, char *arg)
+{
+        int ival;
+
+        if ((ival = rtnl_str2scope(arg)) < 0) {
+                fprintf(stderr, "Unknown routing scope \"%s\"", arg);
+                return -1;
+        }
+        rtnl_route_set_scope(route, ival);
+        return 0;
+}
+
+int libnet_route_parse_protocol(struct rtnl_route *route, char *arg)
+{
+        unsigned long lval;
+        char *end_ptr;
+        int proto;
+
+        lval = strtoul(arg, &end_ptr, 0);
+        if (end_ptr == arg) {
+                if ((proto = rtnl_route_str2proto(arg)) < 0) {
+                        fprintf(stderr, "Unknown routing protocol name \"%s\"",
+                                arg);
+                        return -1;
+                }
+        }
+        else {
+                proto = lval;
+        }
+
+        rtnl_route_set_protocol(route, proto);
+        return 0;
+}
+
+int libnet_route_parse_type(struct rtnl_route *route, char *arg)
+{
+        int ival;
+
+        if ((ival = nl_str2rtntype(arg)) < 0)
+                fprintf(stderr, "Unknown routing type \"%s\"", arg);
+
+        if ((ival = rtnl_route_set_type(route, ival)) < 0)
+                fprintf(stderr, "Unable to set routing type: %d", ival);
+        return ival;
 }
 
 /************** Rule helpers ******************/

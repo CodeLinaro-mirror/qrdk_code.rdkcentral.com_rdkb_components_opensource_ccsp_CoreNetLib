@@ -999,10 +999,10 @@ FREE_SOCKET:
 }
 
 /**
- * route_add
- * @args: routing configuration [default, device, table, via]
+ * @brief Add routing table entry.
  *
- * Add routing table entry
+ * @param args Routing configuration [default, device, table, via].
+ * @return libnet_status Status of the operation.
  */
 libnet_status route_add(char *args)
 {
@@ -1014,10 +1014,12 @@ libnet_status route_add(char *args)
         char *str = strdup(args);
         char *token;
         char nexthop[64]={0};
+        char metric[64]={0};
 
         sock = libnet_alloc_socket();
         if (sock == NULL) {
                 CNL_LOG_ERROR("Unable to allocate memory for socket\n");
+                free(str);
                 return err;
         }
 
@@ -1031,7 +1033,19 @@ libnet_status route_add(char *args)
 
         token = strtok(str, " ");
         while( token != NULL) {
-                if(0 == strcmp(token, "default")) {
+                if(0 == strcmp(token, "-4") || 0 == strcmp(token, "4") ||
+                          0 == strcmp(token, "inet")) {
+                        if (rtnl_route_set_family(route, AF_INET) < 0) {
+                                CNL_LOG_ERROR("%s: Unable to set V4 addr\n", args);
+                                goto FREE_ROUTE;
+                        }
+                } else if(0 == strcmp(token, "-6") || 0 == strcmp(token, "6") ||
+                          0 == strcmp(token, "inet6")) {
+                        if (rtnl_route_set_family(route, AF_INET6) < 0) {
+                                CNL_LOG_ERROR("%s: Unable to set V6 addr\n", args);
+                                goto FREE_ROUTE;
+                        }
+                } else if (0 == strcmp(token, "default")) {
                         if (libnet_route_parse_dst(route, token) != 0) {
                                 CNL_LOG_ERROR("%s: Unable to parse dst field\n", args);
                                 goto FREE_ROUTE;
@@ -1050,12 +1064,32 @@ libnet_status route_add(char *args)
                                 strcat(nexthop,token);
                                 strcat(nexthop,",");
                         }
+                } else if(0 == strcmp(token, "src")) {
+                        token = strtok(NULL, " ");
+                        if (token != NULL) {
+                                if (libnet_route_parse_pref_src(route, token) < 0) {
+                                        CNL_LOG_ERROR("%s: Unable to parse src field\n", args);
+                                        goto FREE_ROUTE;
+                                }
+                        }
                 } else if(0 == strcmp(token, "metric")) {
                         token = strtok(NULL, " ");
                         if (token != NULL) {
-                                strcat(nexthop,"metric=");
-                                strcat(nexthop,token);
-                                strcat(nexthop,",");
+                                if (libnet_route_parse_prio(route, token) < 0) {
+                                        CNL_LOG_ERROR("%s: Unable to parse metric field\n", args);
+                                        goto FREE_ROUTE;
+                                }
+                        }
+                } else if(0 == strcmp(token, "mtu")) {
+                        token = strtok(NULL, " ");
+                        if (token != NULL) {
+                                strcat(metric,"mtu=");
+                                strcat(metric,token);
+                                strcat(metric,",");
+                                if (libnet_route_parse_metric(route, metric) < 0) {
+                                        CNL_LOG_ERROR("%s: Unable to parse mtu field\n", args);
+                                        goto FREE_ROUTE;
+                                }
                         }
                 } else if(0 == strcmp(token, "table")) {
                         token = strtok(NULL, " ");
@@ -1065,17 +1099,29 @@ libnet_status route_add(char *args)
                                         goto FREE_ROUTE;
                                 }
                         }
-                } else if(0 == strcmp(token, "-4") || 0 == strcmp(token, "4") ||
-                          0 == strcmp(token, "inet")) {
-                        if (rtnl_route_set_family(route, AF_INET) < 0) {
-                                CNL_LOG_ERROR("%s: Unable to set V4 addr\n", args);
-                                goto FREE_ROUTE;
+                } else if(0 == strcmp(token, "proto") || 0 == strcmp(token, "protocol")) {
+                        token = strtok(NULL, " ");
+                        if (token != NULL) {
+                                if (libnet_route_parse_protocol(route, token) != 0) {
+                                        CNL_LOG_ERROR("%s: Unable to parse proto field\n", args);
+                                        goto FREE_ROUTE;
+                                }
                         }
-                } else if(0 == strcmp(token, "-6") || 0 == strcmp(token, "6") ||
-                          0 == strcmp(token, "inet6")) {
-                        if (rtnl_route_set_family(route, AF_INET6) < 0) {
-                                CNL_LOG_ERROR("%s: Unable to set V6 addr\n", args);
-                                goto FREE_ROUTE;
+                } else if(0 == strcmp(token, "scope")) {
+                        token = strtok(NULL, " ");
+                        if (token != NULL) {
+                                if (libnet_route_parse_scope(route, token) != 0) {
+                                        CNL_LOG_ERROR("%s: Unable to parse scope field\n", args);
+                                        goto FREE_ROUTE;
+                                }
+                        }
+                } else if(0 == strcmp(token, "type")) {
+                        token = strtok(NULL, " ");
+                        if (token != NULL) {
+                                if (libnet_route_parse_type(route, token) != 0) {
+                                        CNL_LOG_ERROR("%s: Unable to parse type field\n", args);
+                                        goto FREE_ROUTE;
+                                }
                         }
                 } else {
                         if (libnet_route_parse_dst(route, token) != 0) {
@@ -1091,7 +1137,7 @@ libnet_status route_add(char *args)
                 goto FREE_ROUTE;
         }
 
-        if (rtnl_route_add(sock, route, NLM_F_EXCL) < 0) {
+        if (rtnl_route_add(sock, route, NLM_F_CREATE | NLM_F_REPLACE) < 0) {
                 CNL_LOG_ERROR("%s: Unable to add route\n", args);
                 goto FREE_ROUTE;
         }
@@ -1119,24 +1165,27 @@ static void route_delete_cb(struct nl_object *obj, void *arg)
 }
 
 /**
- * route_delete
- * @args: routing configuration [default, device, table, via]
+ * @brief Delete routing table entry.
  *
- * Delete routing table entry
+ * @param args Routing configuration [default, device, table, via].
+ * @return libnet_status Status of the operation.
  */
 libnet_status route_delete(char *args)
 {
         static struct nl_sock *sock;
+        struct nl_cache *link_cache;
         struct nl_cache *route_cache;
         struct rtnl_route *route;
         libnet_status err = CNL_STATUS_FAILURE;
         char *str = strdup(args);
         char *token;
         char nexthop[64]={0};
+        char metric[64]={0};
 
         sock = libnet_alloc_socket();
         if (sock == NULL) {
                 CNL_LOG_ERROR("Unable to allocate memory for socket\n");
+                free(str);
                 return err;
         }
 
@@ -1145,12 +1194,25 @@ libnet_status route_delete(char *args)
                 goto FREE_SOCKET;
         }
 
+        link_cache = libnet_link_alloc_cache(sock);
         route_cache = libnet_route_alloc_cache(sock, 0);
         route = libnet_route_alloc();
 
         token = strtok(str, " ");
-        while( token != NULL) {
-                if(0 == strcmp(token, "default")) {
+        while (token != NULL) {
+                if(0 == strcmp(token, "-4") || 0 == strcmp(token, "4") ||
+                          0 == strcmp(token, "inet")) {
+                        if (rtnl_route_set_family(route, AF_INET) < 0) {
+                                CNL_LOG_ERROR("%s: Unable to set V4 addr\n", args);
+                                goto FREE_ROUTE;
+                        }
+                } else if(0 == strcmp(token, "-6") || 0 == strcmp(token, "6") ||
+                          0 == strcmp(token, "inet6")) {
+                        if (rtnl_route_set_family(route, AF_INET6) < 0) {
+                                CNL_LOG_ERROR("%s: Unable to set V6 addr\n", args);
+                                goto FREE_ROUTE;
+                        }
+                } else if (0 == strcmp(token, "default")) {
                         if (libnet_route_parse_dst(route, token) != 0) {
                                 CNL_LOG_ERROR("%s: Unable to parse dst field\n", args);
                                 goto FREE_ROUTE;
@@ -1169,12 +1231,32 @@ libnet_status route_delete(char *args)
                                 strcat(nexthop,token);
                                 strcat(nexthop,",");
                         }
+                } else if(0 == strcmp(token, "src")) {
+                        token = strtok(NULL, " ");
+                        if (token != NULL) {
+                                if (libnet_route_parse_pref_src(route, token) < 0) {
+                                        CNL_LOG_ERROR("%s: Unable to parse src field\n", args);
+                                        goto FREE_ROUTE;
+                                }
+                        }
                 } else if(0 == strcmp(token, "metric")) {
                         token = strtok(NULL, " ");
                         if (token != NULL) {
-                                strcat(nexthop,"metric=");
-                                strcat(nexthop,token);
-                                strcat(nexthop,",");
+                                if (libnet_route_parse_prio(route, token) < 0) {
+                                        CNL_LOG_ERROR("%s: Unable to parse metric field\n", args);
+                                        goto FREE_ROUTE;
+                                }
+                        }
+                } else if(0 == strcmp(token, "mtu")) {
+                        token = strtok(NULL, " ");
+                        if (token != NULL) {
+                                strcat(metric,"mtu=");
+                                strcat(metric,token);
+                                strcat(metric,",");
+                                if (libnet_route_parse_metric(route, metric) < 0) {
+                                        CNL_LOG_ERROR("%s: Unable to parse mtu field\n", args);
+                                        goto FREE_ROUTE;
+                                }
                         }
                 } else if(0 == strcmp(token, "table")) {
                         token = strtok(NULL, " ");
@@ -1184,19 +1266,31 @@ libnet_status route_delete(char *args)
                                         goto FREE_ROUTE;
                                 }
                         }
-                } else if(0 == strcmp(token, "-4") || 0 == strcmp(token, "4") ||
-                          0 == strcmp(token, "inet")) {
-                        if (rtnl_route_set_family(route, AF_INET) < 0) {
-                                CNL_LOG_ERROR("%s: Unable to set V4 addr\n", args);
-                                goto FREE_ROUTE;
+                } else if(0 == strcmp(token, "proto") || 0 == strcmp(token, "protocol")) {
+                        token = strtok(NULL, " ");
+                        if (token != NULL) {
+                                if (libnet_route_parse_protocol(route, token) != 0) {
+                                        CNL_LOG_ERROR("%s: Unable to parse proto field\n", args);
+                                        goto FREE_ROUTE;
+                                }
                         }
-                } else if(0 == strcmp(token, "-6") || 0 == strcmp(token, "6") ||
-                          0 == strcmp(token, "inet6")) {
-                        if (rtnl_route_set_family(route, AF_INET6) < 0) {
-                                CNL_LOG_ERROR("%s: Unable to set V6 addr\n", args);
-                                goto FREE_ROUTE;
+                } else if(0 == strcmp(token, "scope")) {
+                        token = strtok(NULL, " ");
+                        if (token != NULL) {
+                                if (libnet_route_parse_scope(route, token) != 0) {
+                                        CNL_LOG_ERROR("%s: Unable to parse scope field\n", args);
+                                        goto FREE_ROUTE;
+                                }
                         }
-                } else {
+                } else if(0 == strcmp(token, "type")) {
+                        token = strtok(NULL, " ");
+                        if (token != NULL) {
+                                if (libnet_route_parse_type(route, token) != 0) {
+                                        CNL_LOG_ERROR("%s: Unable to parse type field\n", args);
+                                        goto FREE_ROUTE;
+                                }
+                        }
+               } else  {
                         if (libnet_route_parse_dst(route, token) != 0) {
                                 CNL_LOG_ERROR("%s: Unable to parse dst field\n", args);
                                 goto FREE_ROUTE;
@@ -1204,6 +1298,14 @@ libnet_status route_delete(char *args)
                 }
                 token = strtok(NULL, " ");
         }
+
+        if (strlen(nexthop) > 0) {
+                if (libnet_route_parse_nexthop(route, nexthop, link_cache) != 0) {
+                        CNL_LOG_ERROR("%s: Unable to parse nexthop field\n", args);
+                        goto FREE_ROUTE;
+                }
+        }
+
         nl_cache_foreach_filter(route_cache, OBJ_CAST(route), route_delete_cb, (void *)sock);
         err = CNL_STATUS_SUCCESS;
 FREE_ROUTE:

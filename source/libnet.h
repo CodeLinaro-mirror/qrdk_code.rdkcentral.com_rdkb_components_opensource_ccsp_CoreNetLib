@@ -18,7 +18,9 @@
 #ifndef _LIBNET_H
 #define _LIBNET_H
 
+#if !defined(_LINUX_IF_H) && !defined(_NET_IF_H)
 #include <net/if.h>
+#endif
 
 #define IP_ARG_SIZE 512
 
@@ -324,12 +326,12 @@ libnet_status interface_get_stats(cnl_ifstats_mask ifstats_mask, const char* if_
  */
 libnet_status addr_add(char *args);
 
-#define addr_add_va_arg(FMT, ...) ({                    \
-                        int ret;                        \
-                        char buf[IP_ARG_SIZE];          \
-                        sprintf(buf,FMT, __VA_ARGS__);  \
-                        ret = addr_add(buf);            \
-                        ret;                            \
+#define addr_add_va_arg(FMT, ...) ({                                   \
+                        int _ret;                                      \
+                        char _buf[IP_ARG_SIZE];                        \
+                        snprintf(_buf,sizeof(_buf),FMT, __VA_ARGS__);  \
+                        _ret = addr_add(_buf);                         \
+                        _ret;                                          \
                 })
 
 #define interface_set_ip(if_name, address)              \
@@ -343,12 +345,12 @@ libnet_status addr_add(char *args);
  */
 libnet_status addr_delete(char *args);
 
-#define addr_delete_va_arg(FMT, ...) ({                 \
-                        int ret;                        \
-                        char buf[IP_ARG_SIZE];          \
-                        sprintf(buf,FMT, __VA_ARGS__);  \
-                        ret = addr_delete(buf);         \
-                        ret;                            \
+#define addr_delete_va_arg(FMT, ...) ({                                \
+                        int _ret;                                      \
+                        char _buf[IP_ARG_SIZE];                        \
+                        snprintf(_buf,sizeof(_buf),FMT, __VA_ARGS__);  \
+                        _ret = addr_delete(_buf);                      \
+                        _ret;                                          \
                 })
 
 /**
@@ -370,12 +372,12 @@ libnet_status addr_derive_broadcast(char *ip, unsigned int prefix_len, char *bca
  */
 libnet_status route_add(char *args);
 
-#define route_add_va_arg(FMT, ...) ({                   \
-                        int ret;                        \
-                        char buf[IP_ARG_SIZE];          \
-                        sprintf(buf,FMT, __VA_ARGS__);  \
-                        ret = route_add(buf);           \
-                        ret;                            \
+#define route_add_va_arg(FMT, ...) ({                                  \
+                        int _ret;                                      \
+                        char _buf[IP_ARG_SIZE];                        \
+                        snprintf(_buf,sizeof(_buf),FMT, __VA_ARGS__);  \
+                        _ret = route_add(_buf);                        \
+                        _ret;                                          \
                 })
 
 /**
@@ -386,12 +388,12 @@ libnet_status route_add(char *args);
  */
 libnet_status route_delete(char *args);
 
-#define route_delete_va_arg(FMT, ...) ({                \
-                        int ret;                        \
-                        char buf[IP_ARG_SIZE];          \
-                        sprintf(buf,FMT, __VA_ARGS__);  \
-                        ret = route_delete(buf);        \
-                        ret;                            \
+#define route_delete_va_arg(FMT, ...) ({                               \
+                        int _ret;                                      \
+                        char _buf[IP_ARG_SIZE];                        \
+                        snprintf(_buf,sizeof(_buf),FMT, __VA_ARGS__);  \
+                        _ret = route_delete(_buf);                     \
+                        _ret;                                          \
                 })
 
 /**
@@ -402,12 +404,12 @@ libnet_status route_delete(char *args);
  */
 libnet_status rule_add(char *arg);
 
-#define rule_add_va_arg(FMT, ...) ({                    \
-                        int ret;                        \
-                        char buf[IP_ARG_SIZE];          \
-                        sprintf(buf,FMT, __VA_ARGS__);  \
-                        ret = rule_add(buf);            \
-                        ret;                            \
+#define rule_add_va_arg(FMT, ...) ({                                   \
+                        int _ret;                                      \
+                        char _buf[IP_ARG_SIZE];                        \
+                        snprintf(_buf,sizeof(_buf),FMT, __VA_ARGS__);  \
+                        _ret = rule_add(_buf);                         \
+                        _ret;                                          \
                 })
 
 /**
@@ -418,12 +420,12 @@ libnet_status rule_add(char *arg);
  */
 libnet_status rule_delete(char *arg);
 
-#define rule_delete_va_arg(FMT, ...) ({                 \
-                        int ret;                        \
-                        char buf[IP_ARG_SIZE];          \
-                        sprintf(buf,FMT, __VA_ARGS__);  \
-                        ret = rule_delete(buf);         \
-                        ret;                            \
+#define rule_delete_va_arg(FMT, ...) ({                                \
+                        int _ret;                                      \
+                        char _buf[IP_ARG_SIZE];                        \
+                        snprintf(_buf,sizeof(_buf),FMT, __VA_ARGS__);  \
+                        _ret = rule_delete(_buf);                      \
+                        _ret;                                          \
                 })
 
 /**
@@ -484,3 +486,10 @@ libnet_status interface_status(char *if_name, int *status);
  * Get the IPv6 address of the network interface.
  */
 libnet_status get_ipv6_address(char *if_name, char *ipv6_addr, size_t addr_len);
+
+/**
+ * neighbour_free_neigh
+ * @neigh_info: neighbour table structure
+ * Free neighbour_info members
+ */
+void neighbour_free_neigh(struct neighbour_info *neigh_info);

@@ -77,10 +77,20 @@ struct nl_cache *libnet_route_alloc_cache(struct nl_sock *sk, int flags);
 
 int libnet_route_parse_dst(struct rtnl_route *route, char *arg);
 
+int libnet_route_parse_metric(struct rtnl_route *route, char *subopts);
+
 int libnet_route_parse_nexthop(struct rtnl_route *route, char *subopts,
                    struct nl_cache *link_cache);
 
 int libnet_route_parse_table(struct rtnl_route *route, char *arg);
+
+int libnet_route_parse_prio(struct rtnl_route *route, char *arg);
+
+int libnet_route_parse_scope(struct rtnl_route *route, char *arg);
+
+int libnet_route_parse_protocol(struct rtnl_route *route, char *arg);
+
+int libnet_route_parse_type(struct rtnl_route *route, char *arg);
 
 /************** Rule helpers ******************/
 
