@@ -190,9 +190,14 @@ int libnet_addr_parse_dev(struct rtnl_addr *address, struct nl_cache *link_cache
         int ival;
         int err = 0;
 
+        if (link_cache == NULL) {
+                fprintf(stderr, "link_cache is NULL");
+                return EINVAL;
+        }
+
         ival = rtnl_link_name2i(link_cache, args);
-        if (ival == 0) {
-                fprintf(stderr, "Link %s does not exist", args);
+        if (ival <= 0) {
+                fprintf(stderr, "Link %s does not exist or invalid index", args);
                 return ENOENT;
         }
 
@@ -409,25 +414,29 @@ int libnet_route_parse_metric(struct rtnl_route *route, char *subopts)
         unsigned long ulval;
         char *arg;
         char *end_ptr;
-        int ret_val;
+        int ret_val = 0;
 
         while (*subopts != '\0') {
                 ret_val = getsubopt(&subopts, tokens, &arg);
-                if (ret_val == -1)
-                        fprintf(stderr, "Unknown metric token \"%s\"", arg);
+                if (ret_val == -1) {
+                        fprintf(stderr, "Unknown metric token \"%s\"\n", arg ? arg : "NULL");
+                        return EINVAL;
+                }
 
-                if (ret_val == 0)
-                        fprintf(stderr, "Invalid metric \"%s\"", tokens[ret_val]);
 
-                if (arg == NULL)
-                        fprintf(stderr, "Metric \"%s\", no value given", tokens[ret_val]);
+                if (arg == NULL) {
+                        fprintf(stderr, "Metric \"%s\", no value given\n", tokens[ret_val]);
+                        return EINVAL;
+                }
 
                 ulval = strtoul(arg, &end_ptr, 0);
-                if (end_ptr == arg)
-                        fprintf(stderr, "Metric \"%s\", value not numeric", tokens[ret_val]);
+                if (end_ptr == arg) {
+                        fprintf(stderr, "Metric \"%s\", value not numeric\n", tokens[ret_val]);
+                        return EINVAL;
+                }
 
                 if ((ret_val = rtnl_route_set_metric(route, ret_val, ulval)) < 0) {
-                        fprintf(stderr, "Unable to set metric: %s",arg);
+                        fprintf(stderr, "Unable to set metric \"%s\": %s\n", tokens[ret_val], nl_geterror(ret_val));
                         break;
                 }
         }
