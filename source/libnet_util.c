@@ -392,10 +392,10 @@ FREE_ADDR:
         return err;
 }
 
-int libnet_route_parse_metric(struct rtnl_route *route, char *subopts)
+int libnet_route_parse_metric(struct rtnl_route *route, char *options)
 {
-        /* strict equal order to RTAX_* */
-        static char *const tokens[] = {
+        /* follow strict equal order to RTAX_* */
+        static char *const metrics[] = {
                 "unspec",
                 "lock",
                 "mtu",
@@ -411,36 +411,35 @@ int libnet_route_parse_metric(struct rtnl_route *route, char *subopts)
                 "features",
                 NULL,
         };
-        unsigned long ulval;
-        char *arg;
-        char *end_ptr;
-        int ret_val = 0;
+        unsigned long value;
+        char *argument;
+        char *end;
+        int index = 0;
 
-        while (*subopts != '\0') {
-                ret_val = getsubopt(&subopts, tokens, &arg);
-                if (ret_val == -1) {
-                        fprintf(stderr, "Unknown metric token \"%s\"\n", arg ? arg : "NULL");
+        while (*options != '\0') {
+                index = getsubopt(&options, metrics, &argument);
+                if (index == -1) {
+                        fprintf(stderr, "Unrecognized metric token \"%s\"\n", argument ? argument : "NULL");
                         return EINVAL;
                 }
 
-
-                if (arg == NULL) {
-                        fprintf(stderr, "Metric \"%s\", no value given\n", tokens[ret_val]);
+                if (argument == NULL) {
+                        fprintf(stderr, "Metric \"%s\", no value provided\n", metrics[index]);
                         return EINVAL;
                 }
 
-                ulval = strtoul(arg, &end_ptr, 0);
-                if (end_ptr == arg) {
-                        fprintf(stderr, "Metric \"%s\", value not numeric\n", tokens[ret_val]);
+                value = strtoul(argument, &end, 0);
+                if (end == argument) {
+                        fprintf(stderr, "Metric \"%s\", value is not numeric\n", metrics[index]);
                         return EINVAL;
                 }
 
-                if ((ret_val = rtnl_route_set_metric(route, ret_val, ulval)) < 0) {
-                        fprintf(stderr, "Unable to set metric \"%s\": %s\n", tokens[ret_val], nl_geterror(ret_val));
+                if ((index = rtnl_route_set_metric(route, index, value)) < 0) {
+                        fprintf(stderr, "Failed to set metric \"%s\": %s\n", metrics[index], nl_geterror(index));
                         break;
                 }
         }
-        return ret_val;
+        return index;
 }
 
 int libnet_route_parse_nexthop(struct rtnl_route *rt_route, char *subopts,
