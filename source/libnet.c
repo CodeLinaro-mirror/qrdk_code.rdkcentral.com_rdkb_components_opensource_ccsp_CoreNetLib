@@ -1309,6 +1309,7 @@ libnet_status route_delete(char *args)
         nl_cache_foreach_filter(route_cache, OBJ_CAST(route), route_delete_cb, (void *)sock);
         err = CNL_STATUS_SUCCESS;
 FREE_ROUTE:
+        nl_cache_free(link_cache);
         nl_cache_free(route_cache);
         rtnl_route_put(route);
 FREE_SOCKET:
